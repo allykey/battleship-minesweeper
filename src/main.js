@@ -52,13 +52,33 @@ new p5((p) => {
       "Player 2's Minefield"
     );
 
-    // UI Controls below canvas
-    const controls = p.createDiv().style('margin-top', '12px').style('display', 'flex').style('gap', '12px');
+    // UI Controls centered under the canvas
+    const controls = p
+      .createDiv()
+      .style('width', `${canvasW}px`)
+      .style('margin-top', '16px')
+      .style('display', 'flex')
+      .style('justify-content', 'center')
+      .style('gap', '16px');
+
+    const styleButton = (btn, bgColor) => {
+      btn
+        .style('font-size', '18px')
+        .style('font-weight', '600')
+        .style('padding', '12px 24px')
+        .style('border', 'none')
+        .style('border-radius', '6px')
+        .style('background-color', bgColor)
+        .style('color', '#ffffff')
+        .style('cursor', 'pointer');
+    };
 
     startRestartBtn = p.createButton('Start Game').parent(controls);
+    styleButton(startRestartBtn, '#495057');
     startRestartBtn.mousePressed(startNewGame);
 
     actionBtn = p.createButton('').parent(controls).hide();
+    styleButton(actionBtn, '#1976D2');
     actionBtn.mousePressed(handleActionClick);
   };
 
@@ -109,8 +129,10 @@ new p5((p) => {
     const ready = targetBoard.mineCount === CONFIG.minesPerPlayer;
     if (ready) {
       actionBtn.removeAttribute('disabled');
+      actionBtn.style('opacity', '1').style('cursor', 'pointer');
     } else {
       actionBtn.attribute('disabled', '');
+      actionBtn.style('opacity', '0.5').style('cursor', 'not-allowed');
     }
   }
 
