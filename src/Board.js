@@ -1,8 +1,3 @@
-const NUMBER_COLORS = [
-  '', '#1976D2', '#388E3C', '#D32F2F', '#7B1FA2',
-  '#FF8F00', '#0097A7', '#424242', '#757575'
-];
-
 export class Board {
   constructor(gridSize, cellSize, offsetX, offsetY, label) {
     this.gridSize = gridSize;
@@ -21,7 +16,7 @@ export class Board {
         c,
         isMine: false,
         isRevealed: false,
-        isFlagged: false,
+        mark: 'none', // 'none' | 'flag' | 'question'
         neighborMines: 0,
       }))
     );
@@ -31,12 +26,10 @@ export class Board {
     return this.gridSize * this.cellSize;
   }
 
-  // Convert canvas mouse coordinates to grid (col, row), or null if outside
   getCellAt(mx, my) {
     const col = Math.floor((mx - this.offsetX) / this.cellSize);
     const row = Math.floor((my - this.offsetY) / this.cellSize);
     if (col >= 0 && col < this.gridSize && row >= 0 && row < this.gridSize) {
-        console.log(`${row}, ${col}`)
       return this.grid[row][col];
     }
     return null;
@@ -75,17 +68,20 @@ export class Board {
     }
   }
 
-  toggleFlag(cell) {
-    if (!cell.isRevealed) {
-      cell.isFlagged = !cell.isFlagged;
-    }
+  // Classic Minesweeper right-click cycle: none -> flag -> question -> none
+  cycleMark(cell) {
+    if (cell.isRevealed) return;
+    if (cell.mark === 'none') cell.mark = 'flag';
+    else if (cell.mark === 'flag') cell.mark = 'question';
+    else cell.mark = 'none';
   }
 
   // Returns 'IGNORED', 'MINE', or 'SAFE'
   reveal(cell) {
-    if (cell.isRevealed || cell.isFlagged) return 'IGNORED';
+    if (cell.isRevealed || cell.mark === 'flag') return 'IGNORED';
 
     cell.isRevealed = true;
+    cell.mark = 'none';
     if (cell.isMine) return 'MINE';
 
     // Flood-fill empty regions
@@ -99,8 +95,9 @@ export class Board {
             const nc = curr.c + dc;
             if (nr >= 0 && nr < this.gridSize && nc >= 0 && nc < this.gridSize) {
               const neighbor = this.grid[nr][nc];
-              if (!neighbor.isRevealed && !neighbor.isFlagged && !neighbor.isMine) {
+              if (!neighbor.isRevealed && neighbor.mark !== 'flag' && !neighbor.isMine) {
                 neighbor.isRevealed = true;
+                neighbor.mark = 'none';
                 if (neighbor.neighborMines === 0) {
                   queue.push(neighbor);
                 }
@@ -124,16 +121,34 @@ export class Board {
     return true;
   }
 
-  draw(p, { showMines = false, isHidden = false, isActive = false, mineImg = null }) {
-    // Board title
+  draw(
+    p,
+    {
+      showMines = false,
+      isHidden = false,
+      isActive = false,
+      isGameOver = false,
+      faceKey = 'face_happy',
+      assets = {},
+    }
+  ) {
+    const centerX = this.offsetX + this.totalSize / 2;
+
+    // Face icon + Board title
+    const faceImg = assets[faceKey];
+    const faceSize = 36;
+    if (faceImg) {
+      p.image(faceImg, centerX - faceSize / 2, this.offsetY - faceSize - 30, faceSize, faceSize);
+    }
+
     p.noStroke();
     p.fill(isActive ? '#222' : '#888');
     p.textAlign(p.CENTER, p.BOTTOM);
     p.textSize(18);
     p.textStyle(p.BOLD);
-    p.text(this.label, this.offsetX + this.totalSize / 2, this.offsetY - 10);
+    p.text(this.label, centerX, this.offsetY - 8);
 
-    // Covered state (privacy shield)
+    // Privacy shield
     if (isHidden) {
       p.fill('#2b2d42');
       p.stroke('#1a1b26');
@@ -144,70 +159,69 @@ export class Board {
       p.fill('#edf2f4');
       p.textAlign(p.CENTER, p.CENTER);
       p.textSize(20);
-      p.text('HIDDEN', this.offsetX + this.totalSize / 2, this.offsetY + this.totalSize / 2);
+      p.text('HIDDEN', centerX, this.offsetY + this.totalSize / 2);
       return;
     }
 
-    // Draw cells
-    p.textAlign(p.CENTER, p.CENTER);
-    p.textSize(this.cellSize * 0.5);
+    const hoveredCell = isActive ? this.getCellAt(p.mouseX, p.mouseY) : null;
 
     for (let r = 0; r < this.gridSize; r++) {
       for (let c = 0; c < this.gridSize; c++) {
         const cell = this.grid[r][c];
         const x = this.offsetX + c * this.cellSize;
         const y = this.offsetY + r * this.cellSize;
+        const sprite = this.getCellSprite(cell, {
+          showMines,
+          isGameOver,
+          isHovered: hoveredCell === cell,
+          assets,
+        });
 
-        p.stroke('#999');
-        p.strokeWeight(1);
-
-        if (cell.isRevealed) {
-          p.fill(cell.isMine ? '#ef476f' : '#e9ecef');
-          p.rect(x, y, this.cellSize, this.cellSize);
-
-          if (cell.isMine) {
-            this.drawMine(p, x, y, mineImg);
-          } else if (cell.neighborMines > 0) {
-            p.noStroke();
-            p.fill(NUMBER_COLORS[cell.neighborMines]);
-            p.text(cell.neighborMines, x + this.cellSize / 2, y + this.cellSize / 2 + 1);
-          }
+        if (sprite) {
+          p.image(sprite, x, y, this.cellSize, this.cellSize);
         } else {
-          p.fill('#adb5bd');
+          // Fallback while assets load
+          p.stroke('#999');
+          p.strokeWeight(1);
+          p.fill(cell.isRevealed ? '#e9ecef' : '#adb5bd');
           p.rect(x, y, this.cellSize, this.cellSize);
-
-          if (showMines && cell.isMine) {
-            this.drawMine(p, x, y, mineImg);
-          } else if (cell.isFlagged) {
-            p.noStroke();
-            p.fill('#d90429');
-            p.text('⚑', x + this.cellSize / 2, y + this.cellSize / 2 + 1);
-          }
         }
       }
     }
 
-    // Visual cue for active vs. inactive board
+    // Active border vs. inactive dim overlay
     if (isActive) {
       p.noFill();
       p.stroke('#1976D2');
       p.strokeWeight(4);
       p.rect(this.offsetX - 2, this.offsetY - 2, this.totalSize + 4, this.totalSize + 4);
-    } else {
+    } else if (!isGameOver) {
       p.noStroke();
       p.fill(255, 255, 255, 90);
       p.rect(this.offsetX, this.offsetY, this.totalSize, this.totalSize);
     }
   }
 
-  drawMine(p, x, y, mineImg) {
-    if (mineImg) {
-      const pad = this.cellSize * 0.05;
-      p.image(mineImg, x + pad, y + pad, this.cellSize - pad * 2, this.cellSize - pad * 2);
-    } else {
-      p.noStroke();
-      p.fill('#212529');
-      p.circle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize * 0.45);
+  getCellSprite(cell, { showMines, isGameOver, isHovered, assets }) {
+    if (cell.isRevealed) {
+      if (cell.isMine) return assets.exploded;
+      if (cell.neighborMines > 0) return assets[`num_${cell.neighborMines}`];
+      return assets.open;
     }
+
+    // Unrevealed cell during Game Over
+    if (isGameOver) {
+      if (cell.mark === 'flag' && !cell.isMine) return assets.wrong;
+      if (cell.mark === 'flag' && cell.isMine) return assets.flag;
+      if (cell.isMine) return assets.mine;
+      return assets.hidden;
+    }
+
+    // Unrevealed cell during Setup (showMines = true) or Play
+    if (showMines && cell.isMine) return assets.mine;
+    if (cell.mark === 'flag') return assets.flag;
+    if (cell.mark === 'question') return assets.question;
+    if (isHovered) return assets.hover;
+    return assets.hidden;
   }
 }

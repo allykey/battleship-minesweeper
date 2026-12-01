@@ -1,14 +1,18 @@
 import p5 from 'p5';
 import { Board } from './Board.js';
-import mineImgUrl from './assets/mine.png';
+
+// Automatically imports every .png in src/assets/
+const assetModules = import.meta.glob('./assets/*.png', {
+  eager: true,
+  import: 'default',
+});
 
 const CONFIG = {
   gridSize: 9,
   minesPerPlayer: 10,
-  cellSize: 40,
   padding: 30,
   gap: 60,
-  headerHeight: 90,
+  headerHeight: 130, // Extra room for the status banner + face icons
 };
 
 const STATE = {
@@ -25,9 +29,10 @@ const STATE = {
 new p5((p) => {
   let gameState = STATE.START;
   let statusMessage = 'Click "Start Game" to begin.';
+  let winner = null; // 'P1' | 'P2' | null
   let boardP1, boardP2;
   let startRestartBtn, actionBtn, controls;
-  let mineImg = null;
+  const assets = {};
 
   function getLayout() {
     const availW = p.windowWidth - 40;
@@ -45,14 +50,19 @@ new p5((p) => {
   }
 
   p.setup = () => {
-    p.loadImage(mineImgUrl, (img) => {
-        mineImg = img;
-    });
+    // Load all PNGs from src/assets/ by filename (e.g. "num_1.png" -> assets.num_1)
+    for (const [path, url] of Object.entries(assetModules)) {
+      const key = path.split('/').pop().replace('.png', '');
+      p.loadImage(url, (img) => {
+        assets[key] = img;
+      });
+    }
 
     const { cellSize, boardPx, canvasW, canvasH } = getLayout();
 
     const canvas = p.createCanvas(canvasW, canvasH);
     canvas.elt.oncontextmenu = () => false;
+    p.noSmooth(); // Keeps pixel-art sprites sharp when scaled
 
     const yOffset = CONFIG.headerHeight;
     boardP1 = new Board(
@@ -101,6 +111,7 @@ new p5((p) => {
   };
 
   function startNewGame() {
+    winner = null;
     boardP1.reset();
     boardP2.reset();
     startRestartBtn.html('Restart Game');
@@ -131,10 +142,10 @@ new p5((p) => {
         updateConfirmButton();
         break;
       case STATE.P1_PLAY:
-        statusMessage = 'Player 1’s Turn — Click your board (left) to reveal, right-click to flag.';
+        statusMessage = 'Player 1’s Turn — Left-click to reveal, right-click to flag / question.';
         break;
       case STATE.P2_PLAY:
-        statusMessage = 'Player 2’s Turn — Click your board (right) to reveal, right-click to flag.';
+        statusMessage = 'Player 2’s Turn — Left-click to reveal, right-click to flag / question.';
         break;
       case STATE.GAME_OVER:
         statusMessage = customMessage;
@@ -216,7 +227,7 @@ new p5((p) => {
       if (!cell) return;
 
       if (isRightClick) {
-        activeBoard.toggleFlag(cell);
+        activeBoard.cycleMark(cell);
         return;
       }
 
@@ -225,19 +236,31 @@ new p5((p) => {
         if (result === 'IGNORED') return;
 
         if (result === 'MINE') {
-          const winner = isP1 ? 'Player 2' : 'Player 1';
-          const loser = isP1 ? 'Player 1' : 'Player 2';
-          setState(STATE.GAME_OVER, `BOOM! ${loser} hit a mine. ${winner} wins!`);
+          winner = isP1 ? 'P2' : 'P1';
+          const winnerName = isP1 ? 'Player 2' : 'Player 1';
+          const loserName = isP1 ? 'Player 1' : 'Player 2';
+          setState(STATE.GAME_OVER, `BOOM! ${loserName} hit a mine. ${winnerName} wins!`);
         } else if (activeBoard.isSolved()) {
-          const winner = isP1 ? 'Player 1' : 'Player 2';
-          setState(STATE.GAME_OVER, `${winner} cleared their entire minefield and wins!`);
+          winner = isP1 ? 'P1' : 'P2';
+          const winnerName = isP1 ? 'Player 1' : 'Player 2';
+          setState(STATE.GAME_OVER, `${winnerName} cleared their entire minefield and wins!`);
         } else {
           setState(isP1 ? STATE.P2_PLAY : STATE.P1_PLAY);
         }
       }
     }
   };
-  
+
+  function getFaceKey(playerId, board, isActive) {
+    if (gameState === STATE.GAME_OVER) {
+      return winner === playerId ? 'face_cool' : 'face_dead';
+    }
+    if (isActive && p.mouseIsPressed && board.getCellAt(p.mouseX, p.mouseY)) {
+      return 'face_wow';
+    }
+    return 'face_happy';
+  }
+
   p.draw = () => {
     p.background('#f8f9fa');
 
@@ -245,13 +268,14 @@ new p5((p) => {
     p.noStroke();
     p.fill('#212529');
     p.textAlign(p.CENTER, p.CENTER);
-    p.textSize(16);
+    p.textSize(26);
     p.textStyle(p.BOLD);
-    p.text(statusMessage, p.width / 2, 32);
+    p.text(statusMessage, p.width / 2, 28);
 
     // Visibility & Activity rules per state
-    const p1Options = { showMines: false, isHidden: false, isActive: false };
-    const p2Options = { showMines: false, isHidden: false, isActive: false };
+    const isGameOver = gameState === STATE.GAME_OVER;
+    const p1Options = { showMines: false, isHidden: false, isActive: false, isGameOver };
+    const p2Options = { showMines: false, isHidden: false, isActive: false, isGameOver };
 
     if ([STATE.START, STATE.P1_READY, STATE.P2_READY].includes(gameState)) {
       p1Options.isHidden = true;
@@ -268,12 +292,15 @@ new p5((p) => {
       p1Options.isActive = true;
     } else if (gameState === STATE.P2_PLAY) {
       p2Options.isActive = true;
-    } else if (gameState === STATE.GAME_OVER) {
+    } else if (isGameOver) {
       p1Options.showMines = true;
       p2Options.showMines = true;
     }
 
-    boardP1.draw(p, { ...p1Options, mineImg });
-    boardP2.draw(p, { ...p2Options, mineImg });
+    p1Options.faceKey = getFaceKey('P1', boardP1, gameState === STATE.P1_PLAY);
+    p2Options.faceKey = getFaceKey('P2', boardP2, gameState === STATE.P2_PLAY);
+
+    boardP1.draw(p, { ...p1Options, assets });
+    boardP2.draw(p, { ...p2Options, assets });
   };
 });
