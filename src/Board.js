@@ -124,7 +124,7 @@ export class Board {
     return true;
   }
 
-  draw(p, { showMines = false, isHidden = false, isActive = false }) {
+  draw(p, { showMines = false, isHidden = false, isActive = false, mineImg = null }) {
     // Board title
     p.noStroke();
     p.fill(isActive ? '#222' : '#888');
@@ -166,7 +166,7 @@ export class Board {
           p.rect(x, y, this.cellSize, this.cellSize);
 
           if (cell.isMine) {
-            this.drawMine(p, x, y);
+            this.drawMine(p, x, y, mineImg);
           } else if (cell.neighborMines > 0) {
             p.noStroke();
             p.fill(NUMBER_COLORS[cell.neighborMines]);
@@ -177,7 +177,7 @@ export class Board {
           p.rect(x, y, this.cellSize, this.cellSize);
 
           if (showMines && cell.isMine) {
-            this.drawMine(p, x, y);
+            this.drawMine(p, x, y, mineImg);
           } else if (cell.isFlagged) {
             p.noStroke();
             p.fill('#d90429');
@@ -200,9 +200,14 @@ export class Board {
     }
   }
 
-  drawMine(p, x, y) {
-    p.noStroke();
-    p.fill('#212529');
-    p.circle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize * 0.45);
+  drawMine(p, x, y, mineImg) {
+    if (mineImg) {
+      const pad = this.cellSize * 0.15;
+      p.image(mineImg, x + pad, y + pad, this.cellSize - pad * 2, this.cellSize - pad * 2);
+    } else {
+      p.noStroke();
+      p.fill('#212529');
+      p.circle(x + this.cellSize / 2, y + this.cellSize / 2, this.cellSize * 0.45);
+    }
   }
 }

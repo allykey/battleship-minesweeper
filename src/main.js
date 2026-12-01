@@ -1,5 +1,6 @@
 import p5 from 'p5';
 import { Board } from './Board.js';
+import mineImgUrl from './assets/mine.png';
 
 const CONFIG = {
   gridSize: 9,
@@ -26,8 +27,13 @@ new p5((p) => {
   let statusMessage = 'Click "Start Game" to begin.';
   let boardP1, boardP2;
   let startRestartBtn, actionBtn;
+  let mineImg = null;
 
   p.setup = () => {
+    p.loadImage(mineImgUrl, (img) => {
+      mineImg = img;
+    });
+
     const boardPx = CONFIG.gridSize * CONFIG.cellSize;
     const canvasW = CONFIG.padding * 2 + boardPx * 2 + CONFIG.gap;
     const canvasH = CONFIG.headerHeight + boardPx + CONFIG.padding;
@@ -240,7 +246,7 @@ new p5((p) => {
       p2Options.showMines = true;
     }
 
-    boardP1.draw(p, p1Options);
-    boardP2.draw(p, p2Options);
+    boardP1.draw(p, { ...p1Options, mineImg });
+    boardP2.draw(p, { ...p2Options, mineImg });
   };
 });
