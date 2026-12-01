@@ -26,43 +26,55 @@ new p5((p) => {
   let gameState = STATE.START;
   let statusMessage = 'Click "Start Game" to begin.';
   let boardP1, boardP2;
-  let startRestartBtn, actionBtn;
+  let startRestartBtn, actionBtn, controls;
   let mineImg = null;
 
-  p.setup = () => {
-    p.loadImage(mineImgUrl, (img) => {
-      mineImg = img;
-    });
+  function getLayout() {
+    const availW = p.windowWidth - 40;
+    const availH = p.windowHeight - 100;
 
-    const boardPx = CONFIG.gridSize * CONFIG.cellSize;
+    const maxCellW = Math.floor((availW - CONFIG.padding * 2 - CONFIG.gap) / (CONFIG.gridSize * 2));
+    const maxCellH = Math.floor((availH - CONFIG.headerHeight - CONFIG.padding) / CONFIG.gridSize);
+    const cellSize = Math.max(24, Math.min(maxCellW, maxCellH));
+
+    const boardPx = CONFIG.gridSize * cellSize;
     const canvasW = CONFIG.padding * 2 + boardPx * 2 + CONFIG.gap;
     const canvasH = CONFIG.headerHeight + boardPx + CONFIG.padding;
 
+    return { cellSize, boardPx, canvasW, canvasH };
+  }
+
+  p.setup = () => {
+    p.loadImage(mineImgUrl, (img) => {
+        mineImg = img;
+    });
+
+    const { cellSize, boardPx, canvasW, canvasH } = getLayout();
+
     const canvas = p.createCanvas(canvasW, canvasH);
-    // Disable browser context menu so right-click can place flags
     canvas.elt.oncontextmenu = () => false;
 
     const yOffset = CONFIG.headerHeight;
     boardP1 = new Board(
       CONFIG.gridSize,
-      CONFIG.cellSize,
+      cellSize,
       CONFIG.padding,
       yOffset,
       "Player 1's Minefield"
     );
     boardP2 = new Board(
       CONFIG.gridSize,
-      CONFIG.cellSize,
+      cellSize,
       CONFIG.padding + boardPx + CONFIG.gap,
       yOffset,
       "Player 2's Minefield"
     );
 
     // UI Controls centered under the canvas
-    const controls = p
+    controls = p
       .createDiv()
       .style('width', `${canvasW}px`)
-      .style('margin-top', '16px')
+      .style('margin', '16px auto 0')
       .style('display', 'flex')
       .style('justify-content', 'center')
       .style('gap', '16px');
@@ -155,6 +167,21 @@ new p5((p) => {
       setState(STATE.P1_PLAY);
     }
   }
+
+  p.windowResized = () => {
+    const { cellSize, boardPx, canvasW, canvasH } = getLayout();
+    p.resizeCanvas(canvasW, canvasH);
+
+    boardP1.cellSize = cellSize;
+    boardP1.offsetX = CONFIG.padding;
+
+    boardP2.cellSize = cellSize;
+    boardP2.offsetX = CONFIG.padding + boardPx + CONFIG.gap;
+
+    if (controls) {
+      controls.style('width', `${canvasW}px`);
+    }
+  };
 
   p.mousePressed = () => {
     const isLeftClick = p.mouseButton === p.LEFT || Boolean(p.mouseButton?.left);

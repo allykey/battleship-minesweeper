@@ -202,7 +202,7 @@ export class Board {
 
   drawMine(p, x, y, mineImg) {
     if (mineImg) {
-      const pad = this.cellSize * 0.15;
+      const pad = this.cellSize * 0.05;
       p.image(mineImg, x + pad, y + pad, this.cellSize - pad * 2, this.cellSize - pad * 2);
     } else {
       p.noStroke();
